@@ -1,5 +1,15 @@
 {
   "services": {
+    "install_firmware": {
+      "name": "공유기 펌웨어 설치",
+      "description": "새 펌웨어를 확인하고 선택한 공유기의 온라인 설치를 시작합니다. 관리자 권한이 필요하며 설치 중 공유기가 재부팅될 수 있습니다.",
+      "fields": {
+        "config_entry_id": {
+          "name": "공유기",
+          "description": "온라인 펌웨어 설치를 지원하는 등록된 공유기를 선택합니다."
+        }
+      }
+    },
     "get_port_forward_rules": {
       "name": "포트 포워딩 조회",
       "description": "Beta UI 공유기의 포트 포워딩 규칙을 처리합니다. 조회는 수동 규칙과 UPnP 규칙을 반환합니다.",

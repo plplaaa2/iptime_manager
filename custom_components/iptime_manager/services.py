@@ -1,4 +1,4 @@
-"""Home Assistant actions for DHCP reservations and port forwarding."""
+"""Home Assistant actions for managing ipTIME routers."""
 
 import voluptuous as vol
 from homeassistant.core import SupportsResponse
@@ -30,8 +30,10 @@ def async_register_services(hass):
             raise HomeAssistantError("Select a loaded ipTIME router configuration")
         operation = call.service.split("_", 1)[0]
         try:
-            # Summary: Dispatch port rule actions through the same router selector.
-            # Related files: port_forward.py, services.yaml.
+            # Summary: Dispatch firmware and port forwarding actions to the selected router.
+            # Related files: api.py, port_forward.py, services.yaml.
+            if call.service == "install_firmware":
+                return await coordinator.api.async_install_firmware()
             if "port_forward" in call.service:
                 values = {key: value for key, value in call.data.items() if key != "config_entry_id"}
                 return await coordinator.api.port_forward.execute(operation, **values)
@@ -41,6 +43,14 @@ def async_register_services(hass):
             )
         except (ValueError, TypeError, KeyError) as err:
             raise HomeAssistantError(str(err)) from err
+
+    # Summary: Expose firmware installation as an admin action with an optional start status.
+    # Related files: api.py, services.yaml, translations/*.json.
+    async_register_admin_service(
+        hass, DOMAIN, "install_firmware", handle,
+        schema=vol.Schema({vol.Required("config_entry_id"): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
     for operation in ("get", "add", "update", "delete"):
         fields = {vol.Required("config_entry_id"): cv.string}

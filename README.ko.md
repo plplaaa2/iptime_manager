@@ -108,6 +108,21 @@ Beta UI를 지원하는 공유기에서 `iptime_manager.get_dhcp_reservations`,
 - **Internet Status**는 HA에서 외부 접속을 확인하므로 HA가 해당 공유기를 통해 인터넷을 사용하는 구성을 전제로 합니다. 허브/AP 모드에서는 제외되지만, 배선만 바꾼 허브 구성은 자동 판별하지 못할 수 있습니다.
 - **WireGuard Last Handshake**는 가장 최근 handshake 시각입니다. 연결 중에도 갱신될 수 있습니다.
 
+### 온라인 펌웨어 설치
+
+Home Assistant 관리자가 실행할 수 있으며 자동화에도 추가할 수 있습니다. YAML 예제의 `config_entry_id`는 선택한 ipTIME Manager 공유기의 설정 항목 ID로 바꿉니다.
+
+베타 UI를 사용하는 공유기를 선택합니다. 정해진 시간에 실행하려면 자동화에 시간 트리거를 설정합니다.
+
+```yaml
+- action: iptime_manager.install_firmware
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+  response_variable: firmware_update
+```
+
+`response_variable`은 선택 항목입니다. `firmware_update.status`는 설치 시작 접수 시 `started`, 새 버전이 없으면 `up_to_date`, 설치 중이면 `in_progress`, 직전 시작 요청의 상태 반영을 기다리는 중이면 `start_pending`을 반환합니다. 공유기가 다시 연결된 뒤 **Firmware Version** 센서에서 설치된 버전을 확인할 수 있습니다.
+
 버전별 변경 사항은 [변경 이력](custom_components/iptime_manager/CHANGELOG.md)을 참고하세요.
 
 ## 문의 및 지원
