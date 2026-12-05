@@ -3,7 +3,7 @@
 [🇺🇸 English Version](./README.md) | [🇰🇷 한국어 버전](./README.ko.md)
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.1.4-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.1.5-blue.svg?style=for-the-badge)
 [![kofi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Home Assistant integration for monitoring and controlling EFM ipTIME routers over your local network. No SNMP setup is required.
@@ -111,6 +111,30 @@ Devices may need to renew their DHCP lease or reconnect to use a changed reserva
 - **WAN/LAN Port** shows the physical connection. **WAN/LAN Status** shows recent traffic activity; an idle device can be off.
 - **Internet Status** checks external access from Home Assistant and assumes HA uses this router for Internet access. It is omitted in detected hub/AP mode; cabling-only hub setups may not be recognized.
 - **WireGuard Last Handshake** shows the latest handshake time, which can update during a connection.
+
+### Router maintenance actions
+
+Home Assistant administrators can run these actions, and you can add them to automations. Select the controller or router in the automation editor. In YAML, replace the example `config_entry_id` values with the corresponding ipTIME Manager configuration entry IDs.
+
+**Reboot one EasyMesh agent.** Select its controller with the beta UI and use the agent MAC address shown in the controller's EasyMesh tool.
+
+```yaml
+- action: iptime_manager.reboot_easymesh_agent
+  data:
+    config_entry_id: YOUR_CONTROLLER_CONFIG_ENTRY_ID
+    mac: "02:11:22:33:44:55"
+```
+
+**Install firmware online.** Select a router with the beta UI. To run the action on a schedule, set a time trigger in your automation.
+
+```yaml
+- action: iptime_manager.install_firmware
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+  response_variable: firmware_update
+```
+
+The optional `firmware_update.status` is `started` after the router accepts the request, `up_to_date` if no newer version is available, `in_progress` during an upgrade, or `start_pending` while awaiting status confirmation for a recent start request. Check the Firmware Version sensor after the router reconnects to confirm installation.
 
 See the [changelog](custom_components/iptime_manager/CHANGELOG.md) for release and development changes.
 
