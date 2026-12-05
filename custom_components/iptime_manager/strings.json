@@ -1,5 +1,19 @@
 {
   "services": {
+    "reboot_easymesh_agent": {
+      "name": "Reboot an EasyMesh agent",
+      "description": "Reboot one EasyMesh agent through its controller. Requires administrator access.",
+      "fields": {
+        "config_entry_id": {
+          "name": "EasyMesh controller",
+          "description": "Select the router that manages the agent."
+        },
+        "mac": {
+          "name": "Agent MAC address",
+          "description": "Enter the MAC address shown for the agent by the controller."
+        }
+      }
+    },
     "get_port_forward_rules": {
       "name": "Get port forwarding rules",
       "description": "Manage beta UI port forwarding. Get returns user and UPnP rules.",
