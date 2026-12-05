@@ -112,6 +112,19 @@ Devices may need to renew their DHCP lease or reconnect to use a changed reserva
 - **Internet Status** checks external access from Home Assistant and assumes HA uses this router for Internet access. It is omitted in detected hub/AP mode; cabling-only hub setups may not be recognized.
 - **WireGuard Last Handshake** shows the latest handshake time, which can update during a connection.
 
+### EasyMesh agent reboot
+
+Home Assistant administrators can run these actions, and you can add them to automations. Select the controller or router in the automation editor. In YAML, replace the example `config_entry_id` values with the corresponding ipTIME Manager configuration entry IDs.
+
+**Reboot one EasyMesh agent.** Select its controller with the beta UI and use the agent MAC address shown in the controller's EasyMesh tool.
+
+```yaml
+- action: iptime_manager.reboot_easymesh_agent
+  data:
+    config_entry_id: YOUR_CONTROLLER_CONFIG_ENTRY_ID
+    mac: "02:11:22:33:44:55"
+```
+
 See the [changelog](custom_components/iptime_manager/CHANGELOG.md) for release and development changes.
 
 ## Support
