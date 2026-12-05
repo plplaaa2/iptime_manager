@@ -309,6 +309,76 @@ class LoginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(api._session.calls), 1)
 
 
+# Summary: Exercise firmware start, version checks and request serialization without a router.
+# Related files: custom_components/iptime_manager/api.py, services.py, main.dart.js.
+class FirmwareInstallTests(unittest.IsolatedAsyncioTestCase):
+    def firmware_reads(self, installed="16.016", latest="16.018", stage="idle"):
+        return (
+            Response({"result": {"stage": stage}}),
+            Response({"result": {"version": installed}}),
+            Response({"result": {"version": latest}}),
+        )
+
+    def requests(self, api):
+        return [options["json"] for _, _, options in api._session.calls]
+
+    async def test_starts_online_install_after_preparation(self):
+        api = router(*self.firmware_reads(), Response({"result": None}),
+                     Response({"result": None}), logged_in=True)
+        self.assertEqual(await api.async_install_firmware(), {
+            "status": "started", "installed_version": "16.016", "latest_version": "16.018",
+        })
+        self.assertEqual(self.requests(api), [
+            {"method": "firmware/upgrade/status"},
+            {"method": "firmware/info"},
+            {"method": "firmware/version/latest"},
+            {"method": "firmware/upgrade/prepare", "params": {"method": "auto"}},
+            {"method": "firmware/upgrade/online"},
+        ])
+
+    async def test_does_not_install_same_or_older_version(self):
+        for latest in ("16.0160", "16.009"):
+            with self.subTest(latest=latest):
+                api = router(*self.firmware_reads(latest=latest), logged_in=True)
+                self.assertEqual((await api.async_install_firmware())["status"], "up_to_date")
+                self.assertEqual(len(self.requests(api)), 3)
+
+    async def test_returns_router_progress_without_sending_a_write(self):
+        api = router(Response({"result": {"stage": "writing"}}), logged_in=True)
+        self.assertEqual(await api.async_install_firmware(), {"status": "in_progress", "stage": "writing"})
+        self.assertEqual(self.requests(api), [{"method": "firmware/upgrade/status"}])
+
+    async def test_concurrent_calls_start_only_one_install(self):
+        api = router(*self.firmware_reads(), Response({"result": None}), Response({"result": None}),
+                     *self.firmware_reads(), logged_in=True)
+        first, second = await asyncio.gather(api.async_install_firmware(), api.async_install_firmware())
+        self.assertEqual(first["status"], "started")
+        self.assertEqual(second["status"], "start_pending")
+        self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
+
+    async def test_refuses_unknown_state_versions_and_preparation_errors(self):
+        for replies, expected_calls in (
+            ((Response({"result": {"stage": "unknown"}}),), 1),
+            (self.firmware_reads(latest="Unknown"), 3),
+            ((*self.firmware_reads(), Response({"error": {"message": "Rejected"}})), 4),
+        ):
+            with self.subTest(expected_calls=expected_calls):
+                api = router(*replies, logged_in=True)
+                with self.assertRaises(HomeAssistantError):
+                    await api.async_install_firmware()
+                self.assertEqual(len(self.requests(api)), expected_calls)
+                self.assertNotIn({"method": "firmware/upgrade/online"}, self.requests(api))
+
+    async def test_ambiguous_start_does_not_repeat_while_router_reports_idle(self):
+        api = router(*self.firmware_reads(), Response({"result": None}), TimeoutError(),
+                     *self.firmware_reads(), logged_in=True)
+        with self.assertRaisesRegex(HomeAssistantError, "Could not confirm"):
+            await api.async_install_firmware()
+        api.reset_retry_delay()
+        self.assertEqual((await api.async_install_firmware())["status"], "start_pending")
+        self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
+
+
 def flow_namespace():
     tree = ast.parse((COMPONENT / "config_flow.py").read_text(encoding="utf-8"))
     flow = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "IPTimeConfigFlow")

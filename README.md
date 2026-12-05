@@ -112,6 +112,21 @@ Devices may need to renew their DHCP lease or reconnect to use a changed reserva
 - **Internet Status** checks external access from Home Assistant and assumes HA uses this router for Internet access. It is omitted in detected hub/AP mode; cabling-only hub setups may not be recognized.
 - **WireGuard Last Handshake** shows the latest handshake time, which can update during a connection.
 
+### Online firmware installation
+
+Home Assistant administrators can run this action, and you can add it to automations. In YAML, replace `config_entry_id` with the ipTIME Manager configuration entry ID for the selected router.
+
+Select a router with the beta UI. To run the action on a schedule, set a time trigger in your automation.
+
+```yaml
+- action: iptime_manager.install_firmware
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+  response_variable: firmware_update
+```
+
+The optional `firmware_update.status` is `started` after the router accepts the request, `up_to_date` if no newer version is available, `in_progress` during an upgrade, or `start_pending` while awaiting status confirmation for a recent start request. Check the Firmware Version sensor after the router reconnects to confirm installation.
+
 See the [changelog](custom_components/iptime_manager/CHANGELOG.md) for release and development changes.
 
 ## Support
