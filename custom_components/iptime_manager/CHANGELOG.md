@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Reboot one EasyMesh agent through its controller with `iptime_manager.reboot_easymesh_agent`. Select the controller and enter the agent's MAC address in a Home Assistant automation. ([#19](https://github.com/plplaaa2/iptime_manager/issues/19))
+- Start an online firmware upgrade with `iptime_manager.install_firmware` on a selected router with the beta UI. The action checks for a newer version and skips routers already updating. Its response reports whether the upgrade started.
+- Both actions are available to administrators and Home Assistant automations. They add no entities.
+
+### Validation
+
+- Both actions passed offline tests. Live router testing is pending.
+
 ## [1.1.4] - 2026-11-28
 
 ### Fixes
