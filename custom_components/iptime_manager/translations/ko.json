@@ -1,5 +1,19 @@
 {
   "services": {
+    "reboot_easymesh_agent": {
+      "name": "EasyMesh 노드 재부팅",
+      "description": "컨트롤러를 통해 EasyMesh 노드 한 대를 재부팅합니다. 관리자 권한이 필요합니다.",
+      "fields": {
+        "config_entry_id": {
+          "name": "EasyMesh 컨트롤러",
+          "description": "이 노드를 관리하는 공유기를 선택합니다."
+        },
+        "mac": {
+          "name": "노드 MAC 주소",
+          "description": "컨트롤러에 표시된 노드의 MAC 주소를 입력합니다."
+        }
+      }
+    },
     "get_port_forward_rules": {
       "name": "포트 포워딩 조회",
       "description": "Beta UI 공유기의 포트 포워딩 규칙을 처리합니다. 조회는 수동 규칙과 UPnP 규칙을 반환합니다.",
