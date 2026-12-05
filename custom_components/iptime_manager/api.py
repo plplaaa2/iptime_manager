@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from ipaddress import ip_interface
 from .const import *
-from .dhcp import DHCPReservations
+from .dhcp import DHCPReservations, normalize_mac
 from .port_forward import PortForwardRules
 
 # 요약: ipTIME 공유기와의 통신(Web CGI) 담당 API 클래스
@@ -1303,6 +1303,72 @@ class IPTimeAPI:
     async def async_close(self) -> None:
         if self._session:
             await self._session.close()
+
+    # Summary: Verify the target on the controller and retry only an explicitly expired session.
+    # Related files: services.py, services.yaml, tests/test_auth.py.
+    async def async_reboot_easymesh_agent(self, mac: str) -> None:
+        mac = normalize_mac(mac.strip())
+        if not self._beta_ui:
+            raise HomeAssistantError("EasyMesh agent reboot requires a controller with the beta UI")
+
+        info = await self._async_read_setting("easymesh/info")
+        web_data = {"easymesh": {"info": info}}
+        if get_easymesh_role(web_data) is None:
+            web_data["system_info"] = await self._async_read_setting("system/info")
+        if not is_easymesh_controller(web_data):
+            raise HomeAssistantError("Select the EasyMesh controller that manages the agent")
+
+        try:
+            agents = await self._async_service_json("easymesh/show/agent")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError("Cannot read the controller's EasyMesh agent list") from err
+        if agents.get("error") is not None or not isinstance(agents.get("result"), (list, dict)):
+            raise HomeAssistantError("Cannot read the controller's EasyMesh agent list")
+        for agent in get_easymesh_agents({"agents": agents["result"]}):
+            address = agent.get("mac") or agent.get("al_mac")
+            if not isinstance(address, str):
+                continue
+            try:
+                address = normalize_mac(address.strip())
+            except ValueError:
+                continue
+            if address == mac:
+                break
+        else:
+            raise HomeAssistantError("The requested MAC address was not found in the controller's EasyMesh agent list")
+
+        url = f"{self._url}/easymesh/api.cgi"
+        form = {"key": "agent/reboot", "mac": mac}
+        expired_session = None
+        try:
+            for _ in range(2):
+                await self._async_ensure_login(expired_session=expired_session)
+                sent_session = self.efm_session_id
+                headers = self.headers.copy()
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                headers["Cookie"] = f"efm_session_id={sent_session}"
+                session = await self._async_get_session()
+                async with session.post(url, data=form, headers=headers, allow_redirects=False) as response:
+                    if response.status in (401, 403):
+                        expired_session = sent_session
+                        continue
+                    if not 200 <= response.status < 300:
+                        raise HomeAssistantError(f"The EasyMesh controller rejected the reboot (HTTP {response.status})")
+                    body = (await response.text()).strip()
+
+                if "unauthenticated" in body.lower():
+                    expired_session = sent_session
+                    continue
+                if body.startswith("{"):
+                    reply = loads(body)
+                    if reply.get("error") or reply.get("success") is False or reply.get("result") is False:
+                        raise HomeAssistantError("The EasyMesh controller rejected the agent reboot")
+                elif body.startswith("<"):
+                    raise HomeAssistantError("Unexpected EasyMesh reboot response; check the agent status")
+                return
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise HomeAssistantError("Could not confirm the EasyMesh reboot; check the agent status") from err
+        raise HomeAssistantError("The EasyMesh controller rejected the reboot session")
 
     async def async_reboot(self) -> bool:
         """공유기 재부팅 (Web CGI 및 JSON-RPC)."""

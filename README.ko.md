@@ -108,6 +108,19 @@ Beta UI를 지원하는 공유기에서 `iptime_manager.get_dhcp_reservations`,
 - **Internet Status**는 HA에서 외부 접속을 확인하므로 HA가 해당 공유기를 통해 인터넷을 사용하는 구성을 전제로 합니다. 허브/AP 모드에서는 제외되지만, 배선만 바꾼 허브 구성은 자동 판별하지 못할 수 있습니다.
 - **WireGuard Last Handshake**는 가장 최근 handshake 시각입니다. 연결 중에도 갱신될 수 있습니다.
 
+### EasyMesh 노드 재부팅
+
+Home Assistant 관리자가 실행할 수 있으며 자동화에도 추가할 수 있습니다. 자동화 편집기에서 액션을 추가한 뒤 대상 컨트롤러 또는 공유기를 선택합니다. YAML 예제의 `config_entry_id`는 해당 ipTIME Manager 설정 항목 ID로 바꿉니다.
+
+**EasyMesh 노드 재부팅.** 베타 UI를 사용하는 컨트롤러를 선택하고, EasyMesh 관리툴에 표시된 노드 MAC 주소를 입력합니다.
+
+```yaml
+- action: iptime_manager.reboot_easymesh_agent
+  data:
+    config_entry_id: YOUR_CONTROLLER_CONFIG_ENTRY_ID
+    mac: "02:11:22:33:44:55"
+```
+
 버전별 변경 사항은 [변경 이력](custom_components/iptime_manager/CHANGELOG.md)을 참고하세요.
 
 ## 문의 및 지원

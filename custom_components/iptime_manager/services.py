@@ -1,4 +1,4 @@
-"""Home Assistant actions for DHCP reservations and port forwarding."""
+"""Home Assistant actions for managing ipTIME routers."""
 
 import voluptuous as vol
 from homeassistant.core import SupportsResponse
@@ -30,8 +30,11 @@ def async_register_services(hass):
             raise HomeAssistantError("Select a loaded ipTIME router configuration")
         operation = call.service.split("_", 1)[0]
         try:
-            # Summary: Dispatch port rule actions through the same router selector.
-            # Related files: port_forward.py, services.yaml.
+            # Summary: Use the selected router for both EasyMesh and port forwarding actions.
+            # Related files: api.py, port_forward.py, services.yaml.
+            if call.service == "reboot_easymesh_agent":
+                await coordinator.api.async_reboot_easymesh_agent(call.data["mac"])
+                return None
             if "port_forward" in call.service:
                 values = {key: value for key, value in call.data.items() if key != "config_entry_id"}
                 return await coordinator.api.port_forward.execute(operation, **values)
@@ -41,6 +44,13 @@ def async_register_services(hass):
             )
         except (ValueError, TypeError, KeyError) as err:
             raise HomeAssistantError(str(err)) from err
+
+    # Summary: Expose agent reboot as an admin action without an entity.
+    # Related files: api.py, services.yaml, translations/*.json.
+    async_register_admin_service(
+        hass, DOMAIN, "reboot_easymesh_agent", handle,
+        schema=vol.Schema({vol.Required("config_entry_id"): cv.string, vol.Required("mac"): cv.string}),
+    )
 
     for operation in ("get", "add", "update", "delete"):
         fields = {vol.Required("config_entry_id"): cv.string}

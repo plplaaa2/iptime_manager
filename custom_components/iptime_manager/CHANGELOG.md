@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Reboot one EasyMesh agent through its controller with the administrator action `iptime_manager.reboot_easymesh_agent`. This adds no entities. ([#19](https://github.com/plplaaa2/iptime_manager/issues/19))
+
 ## [1.1.4] - 2026-11-28
 
 ### Fixes
