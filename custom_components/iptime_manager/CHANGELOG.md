@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Start an online firmware upgrade with `iptime_manager.install_firmware` on a selected router with the beta UI. The action checks for a newer version and skips routers already updating. Administrators can run it directly or add it to Home Assistant automations. ([#20](https://github.com/plplaaa2/iptime_manager/issues/20))
+
+See the automation example in the [English guide](../../README.md#online-firmware-installation) or the [Korean guide](../../README.ko.md#온라인-펌웨어-설치).
+
+### Validation
+
+- The online firmware action passed offline tests. Live firmware installation is pending verification.
+
 ## [1.1.4] - 2026-11-28
 
 ### Fixes

@@ -9,6 +9,7 @@ import aiohttp
 from typing import Any, Dict, List, Optional, Final
 from json import loads
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from ipaddress import ip_interface
 from .const import *
@@ -20,6 +21,7 @@ from .port_forward import PortForwardRules
 
 _LOGGER = logging.getLogger(__name__)
 MESH_STATUS_REFRESH_INTERVAL = 15.0
+FIRMWARE_START_GRACE_SECONDS = 60.0
 
 
 # Summary: Treat ambiguous responses as connection failures, not rejected credentials.
@@ -34,6 +36,26 @@ def _session_error(response: dict[str, Any]) -> bool:
         return False
     message = str(error.get("message", "")).lower()
     return any(word in message for word in ("session", "login", "auth"))
+
+
+# Summary: Share the firmware version formats reported by router polling and installation.
+# Related files: services.py, tests/test_auth.py.
+def _latest_firmware_value(result: Any) -> Any:
+    if isinstance(result, dict):
+        return (
+            result.get("version") or result.get("latest") or result.get("value")
+            or result.get("result") or result.get("ok")
+        )
+    return result
+
+
+def _firmware_version_number(value: Any) -> Decimal:
+    text = str(value).strip()
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", text):
+        version = Decimal(text)
+        if version > 0:
+            return version
+    raise HomeAssistantError("The router did not report a valid firmware version")
 
 
 # Summary: Reject missing or malformed retained settings before constructing a write.
@@ -296,6 +318,10 @@ class IPTimeAPI:
         self.web_result: Dict[str, Any] = {}
         self._dns_security_lock = asyncio.Lock()
         self._settings_lock = asyncio.Lock()
+        # Summary: Serialize firmware starts and allow the router time to report progress.
+        # Related files: services.py, tests/test_auth.py.
+        self._firmware_upgrade_lock = asyncio.Lock()
+        self._firmware_start_pending_until = 0.0
         self._latest_firmware_version: Any = None
         self._last_caching_time = 0.0
         self._cached_model = None
@@ -573,18 +599,8 @@ class IPTimeAPI:
                 firmware_latest = await self._async_service_json("firmware/version/latest")
                 if firmware_latest.get("result") is not None:
                     latest_result = firmware_latest.get("result")
-                    if isinstance(latest_result, dict):
-                        latest_version = (
-                            latest_result.get("version")
-                            or latest_result.get("latest")
-                            or latest_result.get("value")
-                            or latest_result.get("result")
-                            or latest_result.get("ok")
-                        )
-                        self._latest_firmware_raw = latest_result
-                    else:
-                        latest_version = latest_result
-                        self._latest_firmware_raw = None
+                    latest_version = _latest_firmware_value(latest_result)
+                    self._latest_firmware_raw = latest_result if isinstance(latest_result, dict) else None
 
                     if latest_version is not None:
                         self._latest_firmware_version = latest_version
@@ -1303,6 +1319,57 @@ class IPTimeAPI:
     async def async_close(self) -> None:
         if self._session:
             await self._session.close()
+
+    # Summary: Start an online upgrade only after reading the router's current upgrade state and versions.
+    # Related files: services.py, services.yaml, tests/test_auth.py, main.dart.js.
+    async def async_install_firmware(self) -> dict[str, Any]:
+        if not self._beta_ui:
+            raise HomeAssistantError("Online firmware installation requires a router with the beta UI")
+
+        async with self._firmware_upgrade_lock:
+            progress = await self._async_read_setting("firmware/upgrade/status")
+            stage = progress.get("stage")
+            if stage in ("starting", "checking", "downloading", "waiting", "writing"):
+                return {"status": "in_progress", "stage": stage}
+            if stage not in ("idle", "succeeded", "failed"):
+                raise HomeAssistantError("Cannot determine the router's firmware installation status")
+
+            info = await self._async_read_setting("firmware/info")
+            try:
+                latest = await self._async_service_json("firmware/version/latest")
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Cannot check for newer router firmware") from err
+            if latest.get("error") is not None:
+                raise HomeAssistantError("Cannot check for newer router firmware")
+
+            installed_version = _firmware_version_number(info.get("version"))
+            latest_version = _firmware_version_number(_latest_firmware_value(latest.get("result")))
+            versions = {"installed_version": str(installed_version), "latest_version": str(latest_version)}
+            if latest_version <= installed_version:
+                self._firmware_start_pending_until = 0.0
+                return {"status": "up_to_date", **versions}
+            if time.monotonic() < self._firmware_start_pending_until:
+                return {"status": "start_pending", **versions}
+
+            try:
+                prepared = await self._async_service_json("firmware/upgrade/prepare", {"method": "auto"})
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Could not prepare the firmware installation") from err
+            if prepared.get("error") is not None or "result" not in prepared or prepared["result"] is False:
+                raise HomeAssistantError("The router did not confirm firmware installation preparation")
+
+            # A timeout can occur after the router accepts the command, so guard before sending it.
+            self._firmware_start_pending_until = time.monotonic() + FIRMWARE_START_GRACE_SECONDS
+            try:
+                started = await self._async_service_json("firmware/upgrade/online")
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Could not confirm the firmware installation start; check the router") from err
+            if started.get("error") is not None or started.get("result") is False:
+                self._firmware_start_pending_until = 0.0
+                raise HomeAssistantError("The router rejected the firmware installation")
+            if "result" not in started:
+                raise HomeAssistantError("Could not confirm the firmware installation start; check the router")
+            return {"status": "started", **versions}
 
     async def async_reboot(self) -> bool:
         """공유기 재부팅 (Web CGI 및 JSON-RPC)."""

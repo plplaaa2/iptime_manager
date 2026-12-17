@@ -1,5 +1,15 @@
 {
   "services": {
+    "install_firmware": {
+      "name": "Install router firmware",
+      "description": "Check for newer firmware and start online installation on the selected router. Requires administrator access. The router may restart during installation.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "Select a configured router that supports online firmware installation."
+        }
+      }
+    },
     "get_port_forward_rules": {
       "name": "Get port forwarding rules",
       "description": "Manage beta UI port forwarding. Get returns user and UPnP rules.",

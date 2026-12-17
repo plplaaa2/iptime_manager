@@ -1,3 +1,13 @@
+# Summary: Select the router for online firmware installation.
+# Related files: api.py, services.py, translations/*.json.
+install_firmware:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: iptime_manager
+
 # Summary: DHCP action fields for router selection and reservation management.
 # Related files: services.py, dhcp.py, translations/*.json.
 get_dhcp_reservations:
