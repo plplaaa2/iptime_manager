@@ -3,7 +3,7 @@
 [🇺🇸 English Version](./README.md) | [🇰🇷 한국어 버전](./README.ko.md)
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.1.4-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.1.5-blue.svg?style=for-the-badge)
 [![kofi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Home Assistant integration for monitoring and controlling EFM ipTIME routers over your local network. No SNMP setup is required.
@@ -112,7 +112,7 @@ Devices may need to renew their DHCP lease or reconnect to use a changed reserva
 - **Internet Status** checks external access from Home Assistant and assumes HA uses this router for Internet access. It is omitted in detected hub/AP mode; cabling-only hub setups may not be recognized.
 - **WireGuard Last Handshake** shows the latest handshake time, which can update during a connection.
 
-### EasyMesh agent reboot
+### Router maintenance actions
 
 Home Assistant administrators can run these actions, and you can add them to automations. Select the controller or router in the automation editor. In YAML, replace the example `config_entry_id` values with the corresponding ipTIME Manager configuration entry IDs.
 
@@ -125,11 +125,7 @@ Home Assistant administrators can run these actions, and you can add them to aut
     mac: "02:11:22:33:44:55"
 ```
 
-### Online firmware installation
-
-Home Assistant administrators can run this action, and you can add it to automations. In YAML, replace `config_entry_id` with the ipTIME Manager configuration entry ID for the selected router.
-
-Select a router with the beta UI. To run the action on a schedule, set a time trigger in your automation.
+**Install firmware online.** Select a router with the beta UI. To run the action on a schedule, set a time trigger in your automation.
 
 ```yaml
 - action: iptime_manager.install_firmware
