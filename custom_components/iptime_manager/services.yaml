@@ -1,3 +1,28 @@
+# Summary: Select the router for online firmware installation.
+# Related files: api.py, services.py, translations/*.json.
+install_firmware:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: iptime_manager
+
+# Summary: Select the EasyMesh controller and the MAC address of one agent.
+# Related files: services.py, api.py, translations/*.json.
+reboot_easymesh_agent:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: iptime_manager
+    mac:
+      required: true
+      example: '02:11:22:33:44:55'
+      selector:
+        text:
+
 # Summary: DHCP action fields for router selection and reservation management.
 # Related files: services.py, dhcp.py, translations/*.json.
 get_dhcp_reservations:

@@ -9,10 +9,11 @@ import aiohttp
 from typing import Any, Dict, List, Optional, Final
 from json import loads
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from ipaddress import ip_interface
 from .const import *
-from .dhcp import DHCPReservations
+from .dhcp import DHCPReservations, normalize_mac
 from .port_forward import PortForwardRules
 
 # 요약: ipTIME 공유기와의 통신(Web CGI) 담당 API 클래스
@@ -20,6 +21,7 @@ from .port_forward import PortForwardRules
 
 _LOGGER = logging.getLogger(__name__)
 MESH_STATUS_REFRESH_INTERVAL = 15.0
+FIRMWARE_START_GRACE_SECONDS = 60.0
 
 
 # Summary: Treat ambiguous responses as connection failures, not rejected credentials.
@@ -34,6 +36,26 @@ def _session_error(response: dict[str, Any]) -> bool:
         return False
     message = str(error.get("message", "")).lower()
     return any(word in message for word in ("session", "login", "auth"))
+
+
+# Summary: Share the firmware version formats reported by router polling and installation.
+# Related files: services.py, tests/test_auth.py.
+def _latest_firmware_value(result: Any) -> Any:
+    if isinstance(result, dict):
+        return (
+            result.get("version") or result.get("latest") or result.get("value")
+            or result.get("result") or result.get("ok")
+        )
+    return result
+
+
+def _firmware_version_number(value: Any) -> Decimal:
+    text = str(value).strip()
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", text):
+        version = Decimal(text)
+        if version > 0:
+            return version
+    raise HomeAssistantError("The router did not report a valid firmware version")
 
 
 # Summary: Reject missing or malformed retained settings before constructing a write.
@@ -296,6 +318,10 @@ class IPTimeAPI:
         self.web_result: Dict[str, Any] = {}
         self._dns_security_lock = asyncio.Lock()
         self._settings_lock = asyncio.Lock()
+        # Summary: Serialize firmware starts and allow the router time to report progress.
+        # Related files: services.py, tests/test_auth.py.
+        self._firmware_upgrade_lock = asyncio.Lock()
+        self._firmware_start_pending_until = 0.0
         self._latest_firmware_version: Any = None
         self._last_caching_time = 0.0
         self._cached_model = None
@@ -573,18 +599,8 @@ class IPTimeAPI:
                 firmware_latest = await self._async_service_json("firmware/version/latest")
                 if firmware_latest.get("result") is not None:
                     latest_result = firmware_latest.get("result")
-                    if isinstance(latest_result, dict):
-                        latest_version = (
-                            latest_result.get("version")
-                            or latest_result.get("latest")
-                            or latest_result.get("value")
-                            or latest_result.get("result")
-                            or latest_result.get("ok")
-                        )
-                        self._latest_firmware_raw = latest_result
-                    else:
-                        latest_version = latest_result
-                        self._latest_firmware_raw = None
+                    latest_version = _latest_firmware_value(latest_result)
+                    self._latest_firmware_raw = latest_result if isinstance(latest_result, dict) else None
 
                     if latest_version is not None:
                         self._latest_firmware_version = latest_version
@@ -1303,6 +1319,123 @@ class IPTimeAPI:
     async def async_close(self) -> None:
         if self._session:
             await self._session.close()
+
+    # Summary: Start an online upgrade only after reading the router's current upgrade state and versions.
+    # Related files: services.py, services.yaml, tests/test_auth.py, main.dart.js.
+    async def async_install_firmware(self) -> dict[str, Any]:
+        if not self._beta_ui:
+            raise HomeAssistantError("Online firmware installation requires a router with the beta UI")
+
+        async with self._firmware_upgrade_lock:
+            progress = await self._async_read_setting("firmware/upgrade/status")
+            stage = progress.get("stage")
+            if stage in ("starting", "checking", "downloading", "waiting", "writing"):
+                return {"status": "in_progress", "stage": stage}
+            if stage not in ("idle", "succeeded", "failed"):
+                raise HomeAssistantError("Cannot determine the router's firmware installation status")
+
+            info = await self._async_read_setting("firmware/info")
+            try:
+                latest = await self._async_service_json("firmware/version/latest")
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Cannot check for newer router firmware") from err
+            if latest.get("error") is not None:
+                raise HomeAssistantError("Cannot check for newer router firmware")
+
+            installed_version = _firmware_version_number(info.get("version"))
+            latest_version = _firmware_version_number(_latest_firmware_value(latest.get("result")))
+            versions = {"installed_version": str(installed_version), "latest_version": str(latest_version)}
+            if latest_version <= installed_version:
+                self._firmware_start_pending_until = 0.0
+                return {"status": "up_to_date", **versions}
+            if time.monotonic() < self._firmware_start_pending_until:
+                return {"status": "start_pending", **versions}
+
+            try:
+                prepared = await self._async_service_json("firmware/upgrade/prepare", {"method": "auto"})
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Could not prepare the firmware installation") from err
+            if prepared.get("error") is not None or "result" not in prepared or prepared["result"] is False:
+                raise HomeAssistantError("The router did not confirm firmware installation preparation")
+
+            # A timeout can occur after the router accepts the command, so guard before sending it.
+            self._firmware_start_pending_until = time.monotonic() + FIRMWARE_START_GRACE_SECONDS
+            try:
+                started = await self._async_service_json("firmware/upgrade/online")
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise HomeAssistantError("Could not confirm the firmware installation start; check the router") from err
+            if started.get("error") is not None or started.get("result") is False:
+                self._firmware_start_pending_until = 0.0
+                raise HomeAssistantError("The router rejected the firmware installation")
+            if "result" not in started:
+                raise HomeAssistantError("Could not confirm the firmware installation start; check the router")
+            return {"status": "started", **versions}
+
+    # Summary: Verify the target on the controller and retry only an explicitly expired session.
+    # Related files: services.py, services.yaml, tests/test_auth.py.
+    async def async_reboot_easymesh_agent(self, mac: str) -> None:
+        mac = normalize_mac(mac.strip())
+        if not self._beta_ui:
+            raise HomeAssistantError("EasyMesh agent reboot requires a controller with the beta UI")
+
+        info = await self._async_read_setting("easymesh/info")
+        web_data = {"easymesh": {"info": info}}
+        if get_easymesh_role(web_data) is None:
+            web_data["system_info"] = await self._async_read_setting("system/info")
+        if not is_easymesh_controller(web_data):
+            raise HomeAssistantError("Select the EasyMesh controller that manages the agent")
+
+        try:
+            agents = await self._async_service_json("easymesh/show/agent")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError("Cannot read the controller's EasyMesh agent list") from err
+        if agents.get("error") is not None or not isinstance(agents.get("result"), (list, dict)):
+            raise HomeAssistantError("Cannot read the controller's EasyMesh agent list")
+        for agent in get_easymesh_agents({"agents": agents["result"]}):
+            address = agent.get("mac") or agent.get("al_mac")
+            if not isinstance(address, str):
+                continue
+            try:
+                address = normalize_mac(address.strip())
+            except ValueError:
+                continue
+            if address == mac:
+                break
+        else:
+            raise HomeAssistantError("The requested MAC address was not found in the controller's EasyMesh agent list")
+
+        url = f"{self._url}/easymesh/api.cgi"
+        form = {"key": "agent/reboot", "mac": mac}
+        expired_session = None
+        try:
+            for _ in range(2):
+                await self._async_ensure_login(expired_session=expired_session)
+                sent_session = self.efm_session_id
+                headers = self.headers.copy()
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                headers["Cookie"] = f"efm_session_id={sent_session}"
+                session = await self._async_get_session()
+                async with session.post(url, data=form, headers=headers, allow_redirects=False) as response:
+                    if response.status in (401, 403):
+                        expired_session = sent_session
+                        continue
+                    if not 200 <= response.status < 300:
+                        raise HomeAssistantError(f"The EasyMesh controller rejected the reboot (HTTP {response.status})")
+                    body = (await response.text()).strip()
+
+                if "unauthenticated" in body.lower():
+                    expired_session = sent_session
+                    continue
+                if body.startswith("{"):
+                    reply = loads(body)
+                    if reply.get("error") or reply.get("success") is False or reply.get("result") is False:
+                        raise HomeAssistantError("The EasyMesh controller rejected the agent reboot")
+                elif body.startswith("<"):
+                    raise HomeAssistantError("Unexpected EasyMesh reboot response; check the agent status")
+                return
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise HomeAssistantError("Could not confirm the EasyMesh reboot; check the agent status") from err
+        raise HomeAssistantError("The EasyMesh controller rejected the reboot session")
 
     async def async_reboot(self) -> bool:
         """공유기 재부팅 (Web CGI 및 JSON-RPC)."""

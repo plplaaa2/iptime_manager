@@ -5,6 +5,7 @@ import asyncio
 import __future__
 import json
 from pathlib import Path
+from runpy import run_path
 from types import SimpleNamespace as S
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -34,6 +35,7 @@ def load_api():
         "HomeAssistantError": HomeAssistantError,
         "DHCPReservations": lambda api: S(),
         "PortForwardRules": lambda api: S(),
+        "normalize_mac": run_path(str(COMPONENT / "dhcp.py"))["normalize_mac"],
     }
     constants = ast.parse((COMPONENT / "const.py").read_text(encoding="utf-8"))
     for node in constants.body:
@@ -307,6 +309,147 @@ class LoginTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RouterConnectionError):
             await api.async_update()
         self.assertEqual(len(api._session.calls), 1)
+
+
+# Summary: Exercise firmware start, version checks and request serialization without a router.
+# Related files: custom_components/iptime_manager/api.py, services.py, main.dart.js.
+class FirmwareInstallTests(unittest.IsolatedAsyncioTestCase):
+    def firmware_reads(self, installed="16.016", latest="16.018", stage="idle"):
+        return (
+            Response({"result": {"stage": stage}}),
+            Response({"result": {"version": installed}}),
+            Response({"result": {"version": latest}}),
+        )
+
+    def requests(self, api):
+        return [options["json"] for _, _, options in api._session.calls]
+
+    async def test_starts_online_install_after_preparation(self):
+        api = router(*self.firmware_reads(), Response({"result": None}),
+                     Response({"result": None}), logged_in=True)
+        self.assertEqual(await api.async_install_firmware(), {
+            "status": "started", "installed_version": "16.016", "latest_version": "16.018",
+        })
+        self.assertEqual(self.requests(api), [
+            {"method": "firmware/upgrade/status"},
+            {"method": "firmware/info"},
+            {"method": "firmware/version/latest"},
+            {"method": "firmware/upgrade/prepare", "params": {"method": "auto"}},
+            {"method": "firmware/upgrade/online"},
+        ])
+
+    async def test_does_not_install_same_or_older_version(self):
+        for latest in ("16.0160", "16.009"):
+            with self.subTest(latest=latest):
+                api = router(*self.firmware_reads(latest=latest), logged_in=True)
+                self.assertEqual((await api.async_install_firmware())["status"], "up_to_date")
+                self.assertEqual(len(self.requests(api)), 3)
+
+    async def test_returns_router_progress_without_sending_a_write(self):
+        api = router(Response({"result": {"stage": "writing"}}), logged_in=True)
+        self.assertEqual(await api.async_install_firmware(), {"status": "in_progress", "stage": "writing"})
+        self.assertEqual(self.requests(api), [{"method": "firmware/upgrade/status"}])
+
+    async def test_concurrent_calls_start_only_one_install(self):
+        api = router(*self.firmware_reads(), Response({"result": None}), Response({"result": None}),
+                     *self.firmware_reads(), logged_in=True)
+        first, second = await asyncio.gather(api.async_install_firmware(), api.async_install_firmware())
+        self.assertEqual(first["status"], "started")
+        self.assertEqual(second["status"], "start_pending")
+        self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
+
+    async def test_refuses_unknown_state_versions_and_preparation_errors(self):
+        for replies, expected_calls in (
+            ((Response({"result": {"stage": "unknown"}}),), 1),
+            (self.firmware_reads(latest="Unknown"), 3),
+            ((*self.firmware_reads(), Response({"error": {"message": "Rejected"}})), 4),
+        ):
+            with self.subTest(expected_calls=expected_calls):
+                api = router(*replies, logged_in=True)
+                with self.assertRaises(HomeAssistantError):
+                    await api.async_install_firmware()
+                self.assertEqual(len(self.requests(api)), expected_calls)
+                self.assertNotIn({"method": "firmware/upgrade/online"}, self.requests(api))
+
+    async def test_ambiguous_start_does_not_repeat_while_router_reports_idle(self):
+        api = router(*self.firmware_reads(), Response({"result": None}), TimeoutError(),
+                     *self.firmware_reads(), logged_in=True)
+        with self.assertRaisesRegex(HomeAssistantError, "Could not confirm"):
+            await api.async_install_firmware()
+        api.reset_retry_delay()
+        self.assertEqual((await api.async_install_firmware())["status"], "start_pending")
+        self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
+
+
+# Summary: Check the EasyMesh write target, session recovery and ambiguous failures offline.
+# Related files: custom_components/iptime_manager/api.py, services.py.
+class EasyMeshRebootTests(unittest.IsolatedAsyncioTestCase):
+    mac = "02:11:22:33:44:55"
+
+    def controller(self, *replies):
+        return router(
+            Response({"result": {"role": "controller", "active": True}}),
+            Response({"result": {"agent": [{"mac": "bad"}, {"al_mac": self.mac}]}}),
+            *replies,
+            logged_in=True,
+        )
+
+    async def test_reboot_sends_form_to_controller(self):
+        api = self.controller(Response(status=204, text=""))
+        await api.async_reboot_easymesh_agent("02-11-22-33-44-55")
+        method, url, options = api._session.calls[-1]
+        self.assertEqual((method, url), ("POST", "http://router.invalid/easymesh/api.cgi"))
+        self.assertEqual(options["data"], {"key": "agent/reboot", "mac": self.mac})
+        self.assertEqual(options["headers"]["Content-Type"], "application/x-www-form-urlencoded")
+        self.assertFalse(options["allow_redirects"])
+
+    async def test_requires_a_valid_listed_agent_and_controller(self):
+        invalid_mac = self.controller()
+        missing_agent = self.controller()
+        non_controller = router(Response({"result": {"role": "agent"}}), logged_in=True)
+        failed_lookup = router(Response({"result": {"role": "controller"}}),
+                               Response({"error": {"message": "Unavailable"}}), logged_in=True)
+        for api, mac, error, call_count in (
+            (invalid_mac, "invalid", ValueError, 0),
+            (missing_agent, "02:AA:BB:CC:DD:EE", HomeAssistantError, 2),
+            (non_controller, self.mac, HomeAssistantError, 1),
+            (failed_lookup, self.mac, HomeAssistantError, 2),
+        ):
+            with self.subTest(mac=mac, expected_calls=call_count):
+                with self.assertRaises(error):
+                    await api.async_reboot_easymesh_agent(mac)
+                self.assertEqual(len(api._session.calls), call_count)
+                self.assertFalse(any("data" in options for _, _, options in api._session.calls))
+
+    async def test_uses_controller_role_from_system_info_when_needed(self):
+        api = router(
+            Response({"result": {"active": True}}),
+            Response({"result": {"easymesh": {"role": "controller"}}}),
+            Response({"result": [{"mac": self.mac}]}),
+            Response(status=204, text=""),
+            logged_in=True,
+        )
+        await api.async_reboot_easymesh_agent(self.mac)
+        self.assertEqual(api._session.calls[1][2]["json"]["method"], "system/info")
+        self.assertEqual(api._session.calls[-1][2]["data"]["mac"], self.mac)
+
+    async def test_retries_an_expired_session_once(self):
+        api = self.controller(Response(status=401), Response({"result": "done"}, cookie=True),
+                              Response(text="Unauthenticated"))
+        with self.assertRaisesRegex(HomeAssistantError, "rejected the reboot session"):
+            await api.async_reboot_easymesh_agent(self.mac)
+        writes = [options for _, _, options in api._session.calls if "data" in options]
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(writes[0]["data"], writes[1]["data"])
+        self.assertNotEqual(writes[0]["headers"]["Cookie"], writes[1]["headers"]["Cookie"])
+
+    async def test_does_not_retry_uncertain_or_rejected_writes(self):
+        for reply in (TimeoutError(), Response({"error": "Rejected"}), Response(status=302)):
+            with self.subTest(reply=type(reply).__name__):
+                api = self.controller(reply)
+                with self.assertRaises(HomeAssistantError):
+                    await api.async_reboot_easymesh_agent(self.mac)
+                self.assertEqual(len(api._session.calls), 3)
 
 
 def flow_namespace():
