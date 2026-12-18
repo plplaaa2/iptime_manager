@@ -4,6 +4,7 @@
 
 ### Added
 
+- Reboot one EasyMesh agent through its controller with the administrator action `iptime_manager.reboot_easymesh_agent`. This adds no entities. ([#19](https://github.com/plplaaa2/iptime_manager/issues/19))
 - Start an online firmware upgrade with `iptime_manager.install_firmware` on a selected router with the beta UI. The action checks for a newer version and skips routers already updating. Administrators can run it directly or add it to Home Assistant automations. ([#20](https://github.com/plplaaa2/iptime_manager/issues/20))
 
 See the automation example in the [English guide](../../README.md#online-firmware-installation) or the [Korean guide](../../README.ko.md#온라인-펌웨어-설치).
