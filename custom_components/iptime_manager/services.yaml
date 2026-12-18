@@ -1,3 +1,13 @@
+# Summary: Select the router for online firmware installation.
+# Related files: api.py, services.py, translations/*.json.
+install_firmware:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: iptime_manager
+
 # Summary: Select the EasyMesh controller and the MAC address of one agent.
 # Related files: services.py, api.py, translations/*.json.
 reboot_easymesh_agent:

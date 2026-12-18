@@ -125,6 +125,21 @@ Home Assistant administrators can run these actions, and you can add them to aut
     mac: "02:11:22:33:44:55"
 ```
 
+### Online firmware installation
+
+Home Assistant administrators can run this action, and you can add it to automations. In YAML, replace `config_entry_id` with the ipTIME Manager configuration entry ID for the selected router.
+
+Select a router with the beta UI. To run the action on a schedule, set a time trigger in your automation.
+
+```yaml
+- action: iptime_manager.install_firmware
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+  response_variable: firmware_update
+```
+
+The optional `firmware_update.status` is `started` after the router accepts the request, `up_to_date` if no newer version is available, `in_progress` during an upgrade, or `start_pending` while awaiting status confirmation for a recent start request. Check the Firmware Version sensor after the router reconnects to confirm installation.
+
 See the [changelog](custom_components/iptime_manager/CHANGELOG.md) for release and development changes.
 
 ## Support

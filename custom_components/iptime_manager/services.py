@@ -30,8 +30,10 @@ def async_register_services(hass):
             raise HomeAssistantError("Select a loaded ipTIME router configuration")
         operation = call.service.split("_", 1)[0]
         try:
-            # Summary: Use the selected router for both EasyMesh and port forwarding actions.
+            # Summary: Dispatch firmware, EasyMesh and port forwarding actions to the selected router.
             # Related files: api.py, port_forward.py, services.yaml.
+            if call.service == "install_firmware":
+                return await coordinator.api.async_install_firmware()
             if call.service == "reboot_easymesh_agent":
                 await coordinator.api.async_reboot_easymesh_agent(call.data["mac"])
                 return None
@@ -50,6 +52,14 @@ def async_register_services(hass):
     async_register_admin_service(
         hass, DOMAIN, "reboot_easymesh_agent", handle,
         schema=vol.Schema({vol.Required("config_entry_id"): cv.string, vol.Required("mac"): cv.string}),
+    )
+
+    # Summary: Expose firmware installation as an admin action with an optional start status.
+    # Related files: api.py, services.yaml, translations/*.json.
+    async_register_admin_service(
+        hass, DOMAIN, "install_firmware", handle,
+        schema=vol.Schema({vol.Required("config_entry_id"): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
     for operation in ("get", "add", "update", "delete"):
