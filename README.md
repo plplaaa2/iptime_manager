@@ -86,6 +86,28 @@ Add defaults to active. To create an inactive rule or disable an existing rule, 
 Use `active: true` to enable a rule, supplying its mapping if it has none. The existing switch controls
 the global port forwarding feature independently of individual rule actions.
 
+#### IP camera port forwarding
+
+Admins can add `CAM01_ONVIF` (TCP) and `CAM01_RTSP` (TCP+UDP) in sequence.
+Supply the camera IP and distinct external ports. The internal RTSP port defaults to 554.
+This action does not scan for cameras. Use it only if you intend to expose camera services externally.
+
+```yaml
+- action: iptime_manager.add_camera_port_forward
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+    name: CAM01
+    internal_ip: 192.168.0.50
+    onvif_internal_port: 2020
+    onvif_external_port: 12020
+    rtsp_internal_port: 554
+    rtsp_external_port: 10554
+```
+
+Matching active mappings are reused regardless of name. The optional response lists rule names
+under `created` and `reused`. If the second write fails, the first rule remains in place.
+Check the rules and retry with the same inputs to add only the missing mapping.
+
 ### DHCP reservation actions
 
 Routers supporting the beta UI provide `iptime_manager.get_dhcp_reservations`,

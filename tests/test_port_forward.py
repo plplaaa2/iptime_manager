@@ -54,6 +54,58 @@ class PortForwardTests(unittest.IsolatedAsyncioTestCase):
     def writes(self):
         return [(method, params) for method, params in self.router.calls if method in ("portforward/add", "portforward/set", "portforward/del")]
 
+    # Summary: Verify paired mappings, preflight checks and safe retries.
+    # Related files: port_forward.py, services.py.
+    async def camera(self, **changes):
+        values = dict(name="cam", internal_ip="192.168.0.50", onvif_internal_port=2020,
+                      onvif_external_port=12020, rtsp_external_port=10554)
+        return await self.client.add_camera(**(values | changes))
+
+    async def test_camera_pair_and_concurrent_retry(self):
+        first, second = await asyncio.gather(self.camera(), self.camera())
+        self.assertEqual(first["created"], ["cam_ONVIF", "cam_RTSP"])
+        self.assertEqual(second["reused"], first["created"])
+        self.assertEqual(len(self.writes()), 2)
+        self.assertEqual([(r["protocol"], r["src"]["start"], r["dst"]["start"])
+                          for r in self.router.rows], [("tcp", 12020, 2020), ("tcpudp", 10554, 554)])
+
+    async def test_camera_preflight(self):
+        for changes in (dict(rtsp_external_port=12020), dict(internal_ip="192.168.1.2"),
+                        dict(rtsp_internal_port=65536), dict(name=" ")):
+            with self.assertRaises(ValueError):
+                await self.camera(**changes)
+        self.router.upnp = [dict(name="other", active=True, protocol="udp", src={"start": 10554})]
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            await self.camera()
+        self.router.upnp = []
+        self.router.rows = [dict(name="cam_RTSP", active=False)]
+        with self.assertRaisesRegex(ValueError, "name"):
+            await self.camera()
+        self.assertFalse(self.writes())
+
+    async def test_camera_partial_retry(self):
+        original = self.router._async_service_json
+
+        async def reject_second(method, params):
+            if method == "portforward/add" and params["name"] == "cam_RTSP":
+                return {"error": "full"}
+            return await original(method, params)
+
+        self.router._async_service_json = reject_second
+        with self.assertRaisesRegex(ValueError, "cam_RTSP.*cam_ONVIF"):
+            await self.camera()
+        self.router._async_service_json = original
+        result = await self.camera(rtsp_internal_port=8554)
+        self.assertEqual(result["reused"], ["cam_ONVIF"])
+        self.assertEqual(result["created"], ["cam_RTSP"])
+        self.assertEqual(self.router.rows[-1]["dst"]["start"], 8554)
+
+    async def test_camera_reuses_existing_range(self):
+        await self.client.execute("add", **(self.rule | dict(
+            external_port_start=12019, external_port_end=12021,
+            internal_port_start=2019, internal_port_end=2021)))
+        self.assertEqual((await self.camera())["reused"], ["web"])
+
     async def test_crud_partial_update_and_rename(self):
         self.assertEqual(await self.client.execute("get"), {"rules": [], "upnp_rules": []})
         await self.client.execute("add", **self.rule)

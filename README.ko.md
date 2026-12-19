@@ -83,6 +83,28 @@ UPnP 규칙은 조회와 충돌 검사만 지원하고, 공유기의 고정 규�
 비활성 요청에서는 프로토콜·IP·포트를 함께 입력할 수 없습니다. 활성화하려면 `active: true`를 입력하며,
 기존 매핑이 없는 규칙은 프로토콜·IP·포트도 필요합니다. 포트 포워딩 전체 기능의 켜짐 여부는 기존 스위치로 제어합니다.
 
+#### IP 카메라 포트 포워딩
+
+관리자가 카메라 IP와 서로 다른 외부 포트를 지정하면 `CAM01_ONVIF`(TCP)와
+`CAM01_RTSP`(TCP+UDP)를 순서대로 등록합니다. RTSP 내부 포트 기본값은 554입니다.
+카메라를 자동 검색하지 않습니다. 인터넷에 카메라 서비스를 노출할 수 있으므로 필요한 경우에만 실행하세요.
+
+```yaml
+- action: iptime_manager.add_camera_port_forward
+  data:
+    config_entry_id: YOUR_ROUTER_CONFIG_ENTRY_ID
+    name: CAM01
+    internal_ip: 192.168.0.50
+    onvif_internal_port: 2020
+    onvif_external_port: 12020
+    rtsp_internal_port: 554
+    rtsp_external_port: 10554
+```
+
+요청과 일치하는 활성 매핑은 이름이 달라도 재사용합니다. 응답의 `created`와 `reused`에서
+각 규칙 이름을 확인할 수 있습니다. 두 번째 등록이 실패해도 첫 규칙은 남습니다.
+규칙을 조회한 뒤 같은 입력으로 재시도하면 누락된 규칙만 추가합니다.
+
 ### DHCP 수동 IP 할당 액션
 
 Beta UI를 지원하는 공유기에서 `iptime_manager.get_dhcp_reservations`,

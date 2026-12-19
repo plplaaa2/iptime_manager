@@ -39,6 +39,8 @@ def async_register_services(hass):
                 return None
             if "port_forward" in call.service:
                 values = {key: value for key, value in call.data.items() if key != "config_entry_id"}
+                if call.service == "add_camera_port_forward":
+                    return await coordinator.api.port_forward.add_camera(**values)
                 return await coordinator.api.port_forward.execute(operation, **values)
             return await coordinator.api.dhcp.execute(
                 operation, call.data.get("mac"), call.data.get("ip"),
@@ -74,6 +76,22 @@ def async_register_services(hass):
             hass, DOMAIN, name, handle, schema=vol.Schema(fields),
             supports_response=SupportsResponse.ONLY if operation == "get" else SupportsResponse.OPTIONAL,
         )
+
+    # Summary: Register paired camera rules without running network discovery.
+    # Related files: port_forward.py, services.yaml, translations/*.json.
+    async_register_admin_service(
+        hass, DOMAIN, "add_camera_port_forward", handle,
+        schema=vol.Schema({
+            vol.Required("config_entry_id"): cv.string,
+            vol.Required("name"): cv.string,
+            vol.Required("internal_ip"): cv.string,
+            vol.Required("onvif_internal_port"): validate_port,
+            vol.Required("onvif_external_port"): validate_port,
+            vol.Optional("rtsp_internal_port", default=554): validate_port,
+            vol.Required("rtsp_external_port"): validate_port,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
     # Summary: Restrict rule access to admins; optional update fields preserve existing values.
     # Related files: port_forward.py, services.yaml, translations/*.json.

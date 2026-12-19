@@ -34,6 +34,19 @@
         }
       }
     },
+    "add_camera_port_forward": {
+      "name": "IP 카메라 포트 포워딩 추가",
+      "description": "지정한 IP에 _ONVIF(TCP)와 _RTSP(TCP+UDP) 규칙을 추가합니다. 일치하는 활성 매핑은 재사용합니다.",
+      "fields": {
+        "config_entry_id": { "name": "공유기" },
+        "name": { "name": "규칙 기본 이름" },
+        "internal_ip": { "name": "카메라 내부 IP" },
+        "onvif_internal_port": { "name": "ONVIF 내부 포트" },
+        "onvif_external_port": { "name": "ONVIF 외부 포트" },
+        "rtsp_internal_port": { "name": "RTSP 내부 포트" },
+        "rtsp_external_port": { "name": "RTSP 외부 포트" }
+      }
+    },
     "add_port_forward_rule": {
       "name": "포트 포워딩 추가",
       "description": "Beta UI 공유기의 포트 포워딩 규칙을 처리합니다. 조회는 수동 규칙과 UPnP 규칙을 반환합니다.",

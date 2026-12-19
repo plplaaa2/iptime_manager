@@ -93,6 +93,55 @@ get_port_forward_rules:
       selector:
         config_entry:
           integration: iptime_manager
+# Summary: Collect camera mappings. Related files: services.py, port_forward.py.
+add_camera_port_forward:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: iptime_manager
+    name:
+      required: true
+      selector:
+        text:
+    internal_ip:
+      required: true
+      selector:
+        text:
+    onvif_internal_port:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 65535
+          step: 1
+          mode: box
+    onvif_external_port:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 65535
+          step: 1
+          mode: box
+    rtsp_internal_port:
+      default: 554
+      selector:
+        number:
+          min: 1
+          max: 65535
+          step: 1
+          mode: box
+    rtsp_external_port:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 65535
+          step: 1
+          mode: box
+
 add_port_forward_rule:
   fields:
     config_entry_id:
