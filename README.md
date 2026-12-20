@@ -16,7 +16,7 @@ Home Assistant integration for monitoring and controlling EFM ipTIME routers ove
 - WireGuard server control and latest peer handshake information
 - EasyMesh controller settings for wired backhaul lock, dense deployment, RSSI threshold and steering level
 - EasyMesh router mode and connected Agent count
-- Individual device trackers for selected devices, grouped under one Home Presence device
+- Individual device trackers for selected devices, grouped under one Device Presence device
 - Security settings, GeoIP, port forwarding and UPnP
 - DHCP reservation and port forwarding rule actions: list, add, update and delete on beta UI routers
 - Night LED, scheduled reboot and a reboot button in Diagnostics
@@ -39,10 +39,10 @@ Copy `custom_components/iptime_manager` into your Home Assistant `config/custom_
 
 1. Open **Settings → Devices & services → Add integration**.
 2. Search for **ipTIME Manager**.
-3. Choose **Add a router** or **Add a presence sensor list**.
-4. For a router, enter its address and administrator credentials. For Home Presence, select devices and name each sensor when available.
+3. Choose **Add a router** or **Add Device Presence**.
+4. For a router, enter its address and administrator credentials. For Device Presence, select devices and name each sensor when available.
 
-Home Presence can also be created before a router is configured, initially with no trackers. After adding a standalone router or EasyMesh controller, open Home Presence options to select devices and name each sensor. Each selected device gets its own named device tracker under the Home Presence device. Devices are checked across all configured routers, including Agents.
+Device Presence can also be created before a router is configured, initially with no trackers. After adding a standalone router or EasyMesh controller, open Device Presence options to select devices and name each sensor. Each selected device gets its own named device tracker under the Device Presence device. Devices are checked across all configured routers, including Agents.
 
 When adding a router, use its management address, for example `http://192.168.0.1`. Include the port if it uses a custom management port.
 

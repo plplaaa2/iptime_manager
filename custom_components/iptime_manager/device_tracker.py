@@ -13,20 +13,26 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_TARGET, DOMAIN, is_presence_list_entry
+from .const import CONF_TARGET, DOMAIN, LEGACY_PRESENCE_NAME, PRESENCE_NAME, is_presence_list_entry
 
-# Summary: Expose each selected Home Presence client as a Home Assistant device_tracker.
+# Summary: Expose each selected Device Presence client as a Home Assistant device_tracker.
 # Related files: __init__.py, presence.py, config_flow.py.
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
-    """Set up Home Presence trackers or remove legacy router trackers."""
-    from homeassistant.helpers import entity_registry as er
+    """Set up Device Presence trackers or remove legacy router trackers."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
 
     registry = er.async_get(hass)
     if is_presence_list_entry(entry.data):
+        # Summary: Refresh the shared device default even when no trackers are selected.
+        # Related files: const.py, __init__.py, config_flow.py.
+        devices = dr.async_get(hass)
+        device = devices.async_get_device(identifiers={(DOMAIN, "home_presence")})
+        if device and device.name == LEGACY_PRESENCE_NAME:
+            devices.async_update_device(device.id, name=PRESENCE_NAME)
         targets = entry.options.get(CONF_TARGET, entry.data.get(CONF_TARGET, []))
         current_unique_ids = {
             f"{entry.entry_id}_presence_{str(mac).replace(':', '').replace('-', '').lower()}"
@@ -60,7 +66,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class IPTimeHomePresenceTracker(CoordinatorEntity, TrackerEntity):
-    """Track one selected client under the shared Home Presence device."""
+    """Track one selected client under the shared Device Presence device."""
 
     _attr_source_type = SourceType.ROUTER
     _attr_capability_attributes = {
@@ -98,7 +104,7 @@ class IPTimeHomePresenceTracker(CoordinatorEntity, TrackerEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         device = (self.coordinator.data or {}).get("devices", {}).get(self._mac, {})
-        # Summary: Expose available mesh fields on existing Home Presence trackers.
+        # Summary: Expose available mesh fields on existing Device Presence trackers.
         # Related files: api.py, presence.py.
         return {
             **device.get("mesh_attributes", {}),
@@ -112,6 +118,6 @@ class IPTimeHomePresenceTracker(CoordinatorEntity, TrackerEntity):
     def device_info(self) -> dict[str, Any]:
         return {
             "identifiers": {(DOMAIN, "home_presence")},
-            "name": "Home Presence",
+            "name": PRESENCE_NAME,
             "manufacturer": "ipTIME",
         }

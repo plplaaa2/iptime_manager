@@ -286,7 +286,7 @@
       "reauth_successful": "재인증이 완료되었습니다.",
       "no_eligible_router": "단일 공유기 또는 EasyMesh 컨트롤러를 먼저 등록해 주세요.",
       "no_devices_found": "재실 감지 목록에 추가할 기기를 찾을 수 없습니다.",
-      "already_configured": "Home Presence가 이미 등록되어 있습니다. 옵션에서 센서 목록을 변경해 주세요."
+      "already_configured": "Device Presence가 이미 등록되어 있습니다. 옵션에서 센서 목록을 변경해 주세요."
     },
     "step": {
       "reauth_confirm": {
@@ -298,7 +298,7 @@
         "title": "추가할 항목을 선택하세요",
         "menu_options": {
           "router": "공유기 추가",
-          "presence": "재실 센서 목록 추가"
+          "presence": "Device Presence 추가"
         }
       },
       "router": {
@@ -353,7 +353,7 @@
         "data": {"name": "이름"}
       },
       "presence_list": {
-        "title": "재실 센서 목록 변경",
+        "title": "Device Presence 변경",
         "data": {
           "targets": "재실 감지 대상 기기",
           "consider_home": "외출로 판단하기 전 지연 시간 (초)"
