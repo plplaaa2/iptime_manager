@@ -381,6 +381,29 @@ class FirmwareInstallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
 
 
+# Summary: Check optional station attributes without changing tracking eligibility.
+# Related files: api.py, presence.py, device_tracker.py.
+class EasyMeshStationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_station_attributes(self):
+        api = router()
+
+        async def topology(*args):
+            return json.dumps({"station": [
+                dict(mac="021122334455", agent_mac="02-aa-bb-cc-dd-ee", up_bytes=0, down_bytes="4294967296"),
+                dict(mac="021122334456", agent_mac="bad", up_bytes=-1, down_bytes=True),
+                dict(mac="021122334457", connection="WIRED"),
+            ]})
+
+        api._async_request = topology
+        devices = await api.get_mesh_station()
+        self.assertEqual(devices["021122334455"]["mesh_attributes"], {
+            "agent_mac": "02:AA:BB:CC:DD:EE", "up_bytes": 0, "down_bytes": 4294967296,
+        })
+        self.assertEqual(devices["021122334456"]["mesh_attributes"], {})
+        self.assertEqual(devices["021122334456"]["state"], "home")
+        self.assertNotIn("021122334457", devices)
+
+
 # Summary: Check the EasyMesh write target, session recovery and ambiguous failures offline.
 # Related files: custom_components/iptime_manager/api.py, services.py.
 class EasyMeshRebootTests(unittest.IsolatedAsyncioTestCase):

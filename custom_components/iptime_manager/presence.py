@@ -64,6 +64,9 @@ class IPTimePresenceListCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         configured_devices = self.entry.options.get("devices", self.entry.data.get("devices", {}))
         now = dt_util.utcnow()
         eligible_source_found = False
+        # Summary: Keep topology data across duplicate reports only within this scan.
+        # Related files: api.py, device_tracker.py.
+        mesh_by_mac = {}
 
         for entry_id, source_entry in entries.items():
             coordinator = coordinators.get(entry_id)
@@ -98,7 +101,10 @@ class IPTimePresenceListCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if info.get("state") != "home":
                     continue
                 self._last_seen[mac] = now
+                if info.get("mesh_attributes") and (role == "controller" or mac not in mesh_by_mac):
+                    mesh_by_mac[mac] = info["mesh_attributes"]
                 self._last_device_info[mac] = {
+                    "mesh_attributes": mesh_by_mac.get(mac, {}),
                     "name": device_names.get(mac)
                     or configured_devices.get(mac)
                     or source_names.get(raw_mac)

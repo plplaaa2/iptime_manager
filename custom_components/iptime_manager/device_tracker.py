@@ -98,7 +98,10 @@ class IPTimeHomePresenceTracker(CoordinatorEntity, TrackerEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         device = (self.coordinator.data or {}).get("devices", {}).get(self._mac, {})
+        # Summary: Expose available mesh fields on existing Home Presence trackers.
+        # Related files: api.py, presence.py.
         return {
+            **device.get("mesh_attributes", {}),
             "ip": device.get("ip"),
             "mac": ":".join(self._mac[index:index + 2] for index in range(0, 12, 2)).upper(),
             "band": device.get("band"),
