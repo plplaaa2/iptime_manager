@@ -142,7 +142,7 @@ class IPTimeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_abort(reason="cannot_connect")
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """공유기 또는 재실 센서 목록 추가 방식을 선택한다."""
+        """공유기 또는 Device Presence 추가 방식을 선택한다."""
         return self.async_show_menu(step_id="user", menu_options=["router", "presence"])
 
     async def async_step_router(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -267,10 +267,10 @@ class IPTimeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id("home_presence")
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title="Home Presence",
+                title=PRESENCE_NAME,
                 data={
                     CONF_ENTRY_TYPE: ENTRY_TYPE_PRESENCE_LIST,
-                    CONF_NAME: "Home Presence",
+                    CONF_NAME: PRESENCE_NAME,
                     CONF_TARGET: [],
                     "devices": {},
                     "device_names": {},
@@ -316,10 +316,10 @@ class IPTimeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id("home_presence")
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title="Home Presence",
+                title=PRESENCE_NAME,
                 data={
                     CONF_ENTRY_TYPE: ENTRY_TYPE_PRESENCE_LIST,
-                    CONF_NAME: "Home Presence",
+                    CONF_NAME: PRESENCE_NAME,
                     CONF_TARGET: self.selected_macs,
                     "devices": {mac: self.presence_options.get(mac, mac) for mac in self.selected_macs},
                     "device_names": self.presence_names,
@@ -395,7 +395,7 @@ class IPTimeOptionsFlowHandler(config_entries.OptionsFlow):
         )
 
     async def async_step_presence_list(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Edit selected devices and timeout for the Home Presence device."""
+        """Edit selected devices and timeout for the Device Presence device."""
         eligible, options = _presence_inventory(self.hass)
         stored_devices = self._config_entry.options.get(
             "devices", self._config_entry.data.get("devices", {})

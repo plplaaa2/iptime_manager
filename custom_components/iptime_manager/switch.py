@@ -96,6 +96,8 @@ def _web_wireless_bss_band_key(bss_info: Dict[str, Any]) -> str:
     return bss_id or "unknown"
 
 
+# Summary: Format wireless security attributes without changing router settings.
+# Related files: api.py, main.dart.js.
 def _web_wireless_security_label(authenc: Any) -> str:
     value = str(authenc or "").lower()
     mapping = {
@@ -109,6 +111,10 @@ def _web_wireless_security_label(authenc: Any) -> str:
         "wpa2psk_tkip_aes": "WPA2PSK-TKIP/AES",
         "wpapsk_wpa2psk_aes": "WPAPSK/WPA2PSK-AES",
         "wpa3sae_aes": "WPA3SAE-AES",
+        "wpa3sae_aesgcmp256": "WPA3SAE/SAE-EXT-AES/GCMP256",
+        "wpa3sae_gcmp256": "WPA3SAE-EXT-GCMP256",
+        "owe_aesgcmp256": "Enhanced Open-AES/GCMP256",
+        "owe_aes": "Enhanced Open-AES",
         "wpa3sae_wpa2psk_aes": "WPA3SAE/WPA2PSK-AES",
         "wpa2_aes": "WPA2-AES",
         "wpa3_aes": "WPA3-AES",

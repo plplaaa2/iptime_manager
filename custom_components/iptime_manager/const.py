@@ -23,14 +23,19 @@ CONF_PASSWORD = 'iptime_pw'
 CONF_TARGET = 'targets'
 CONF_NAME = 'name'
 
+# Summary: Keep legacy presence entries recognizable after the display rename.
+# Related files: __init__.py, config_flow.py, device_tracker.py.
+PRESENCE_NAME = "Device Presence"
+LEGACY_PRESENCE_NAME = "Home Presence"
+
 
 def is_presence_list_entry(entry_data: dict[str, object]) -> bool:
-    """Recognize current and older Home Presence config entries."""
+    """Recognize current and older Device Presence config entries."""
     if entry_data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_PRESENCE_LIST:
         return True
     return CONF_URL not in entry_data and (
         CONF_TARGET in entry_data
-        or entry_data.get(CONF_NAME) == "Home Presence"
+        or entry_data.get(CONF_NAME) in (LEGACY_PRESENCE_NAME, PRESENCE_NAME)
         or "device_names" in entry_data
     )
 

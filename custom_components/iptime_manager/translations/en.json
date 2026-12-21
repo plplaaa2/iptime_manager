@@ -34,6 +34,19 @@
         }
       }
     },
+    "add_camera_port_forward": {
+      "name": "Add IP camera port forwarding",
+      "description": "Add _ONVIF (TCP) and _RTSP (TCP+UDP) rules for the specified IP. Matching active mappings are reused.",
+      "fields": {
+        "config_entry_id": { "name": "Router" },
+        "name": { "name": "Rule base name" },
+        "internal_ip": { "name": "Camera LAN IP" },
+        "onvif_internal_port": { "name": "ONVIF internal port" },
+        "onvif_external_port": { "name": "ONVIF external port" },
+        "rtsp_internal_port": { "name": "RTSP internal port" },
+        "rtsp_external_port": { "name": "RTSP external port" }
+      }
+    },
     "add_port_forward_rule": {
       "name": "Add port forwarding rule",
       "description": "Manage beta UI port forwarding. Get returns user and UPnP rules.",
@@ -273,7 +286,7 @@
       "reauth_successful": "Reauthentication was successful.",
       "no_eligible_router": "Add a standalone router or EasyMesh controller first.",
       "no_devices_found": "No devices are available for a presence list.",
-      "already_configured": "Home Presence is already configured. Edit its options to change sensors."
+      "already_configured": "Device Presence is already configured. Edit its options to change sensors."
     },
     "step": {
       "reauth_confirm": {
@@ -285,7 +298,7 @@
         "title": "Choose what to add",
         "menu_options": {
           "router": "Add a router",
-          "presence": "Add a presence sensor list"
+          "presence": "Add Device Presence"
         }
       },
       "router": {
@@ -340,7 +353,7 @@
         "data": {"name": "Name"}
       },
       "presence_list": {
-        "title": "Change presence sensor list",
+        "title": "Edit Device Presence",
         "data": {
           "targets": "Presence devices",
           "consider_home": "Delay before considering not_home (seconds)"

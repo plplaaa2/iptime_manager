@@ -1254,6 +1254,25 @@ class IPTimeAPI:
                     "stay_time": f"{device.get('day')}일 {device.get('hour')}시간 {device.get('min')}분 {device.get('sec')}초", "state": "home"}
         return result_dict
 
+    # Summary: Validate optional topology attributes independently of presence.
+    # Related files: dhcp.py, presence.py, device_tracker.py, tests/test_auth.py.
+    @staticmethod
+    def _mesh_attributes(station: dict) -> dict:
+        attributes = {}
+        agent = station.get("agent_mac")
+        if isinstance(agent, str):
+            try:
+                attributes["agent_mac"] = normalize_mac(agent.strip())
+            except ValueError:
+                pass
+        for key in ("up_bytes", "down_bytes"):
+            value = station.get(key)
+            if isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value):
+                value = int(value)
+            if type(value) is int and value >= 0:
+                attributes[key] = value
+        return attributes
+
     async def get_mesh_station(self, rssi_limit: int = DEFAULT_RSSI_LIMIT) -> Dict:
         """EasyMesh 기기 목록 조회 및 파싱 (예외 격리 및 RSSI 임계값 유기적 조절)."""
         text = await self._async_request("GET", f"{self._url}{MESH_STATION_URN}")
@@ -1308,6 +1327,7 @@ class IPTimeAPI:
                     "ip": s.get("ip", "N/A"),
                     "band": s.get("mode", "Unknown"),
                     "stay_time": stay_time_str,
+                    "mesh_attributes": self._mesh_attributes(s),
                     "rssi": rssi_int if rssi_val is not None else None,
                     "state": state
                 }

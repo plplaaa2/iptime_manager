@@ -381,6 +381,29 @@ class FirmwareInstallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests(api).count({"method": "firmware/upgrade/online"}), 1)
 
 
+# Summary: Check optional station attributes without changing tracking eligibility.
+# Related files: api.py, presence.py, device_tracker.py.
+class EasyMeshStationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_station_attributes(self):
+        api = router()
+
+        async def topology(*args):
+            return json.dumps({"station": [
+                dict(mac="021122334455", agent_mac="02-aa-bb-cc-dd-ee", up_bytes=0, down_bytes="4294967296"),
+                dict(mac="021122334456", agent_mac="bad", up_bytes=-1, down_bytes=True),
+                dict(mac="021122334457", connection="WIRED"),
+            ]})
+
+        api._async_request = topology
+        devices = await api.get_mesh_station()
+        self.assertEqual(devices["021122334455"]["mesh_attributes"], {
+            "agent_mac": "02:AA:BB:CC:DD:EE", "up_bytes": 0, "down_bytes": 4294967296,
+        })
+        self.assertEqual(devices["021122334456"]["mesh_attributes"], {})
+        self.assertEqual(devices["021122334456"]["state"], "home")
+        self.assertNotIn("021122334457", devices)
+
+
 # Summary: Check the EasyMesh write target, session recovery and ambiguous failures offline.
 # Related files: custom_components/iptime_manager/api.py, services.py.
 class EasyMeshRebootTests(unittest.IsolatedAsyncioTestCase):
@@ -557,6 +580,28 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(UpdateFailed) as caught:
                     await ns["_async_update_data"](coordinator)
                 self.assertEqual(caught.exception.retry_after, 30)
+
+    # Summary: Preserve user titles and targets when migrating presence defaults.
+    # Related files: __init__.py, const.py, device_tracker.py.
+    async def test_presence_default_name_migration(self):
+        tree = ast.parse((COMPONENT / "__init__.py").read_text(encoding="utf-8"))
+        setup = next(node for node in tree.body if getattr(node, "name", "") == "async_setup_entry")
+        ns = dict(API_NAMESPACE, is_presence_list_entry=lambda data: True,
+                  IPTimePresenceListCoordinator=lambda *_: S(async_config_entry_first_refresh=AsyncMock()),
+                  PRESENCE_LIST_PLATFORMS=[], update_listener=Mock())
+        exec(compile(ast.Module(body=[setup], type_ignores=[]), "__init__.py", "exec",
+                     flags=__future__.annotations.compiler_flag), ns)
+        for title in ("Home Presence", "Family", "Device Presence"):
+            entries = S(async_update_entry=Mock(), async_forward_entry_setups=AsyncMock())
+            entry = S(title=title, entry_id="existing", data={"name": title, "targets": ["client"]},
+                      add_update_listener=Mock(), async_on_unload=Mock())
+            await ns["async_setup_entry"](S(data={}, config_entries=entries), entry)
+            if title == "Home Presence":
+                entries.async_update_entry.assert_called_once_with(
+                    entry, title="Device Presence", data={"name": "Device Presence", "targets": ["client"]}
+                )
+            else:
+                entries.async_update_entry.assert_not_called()
 
     async def test_failed_first_refresh_closes_private_session(self):
         tree = ast.parse((COMPONENT / "__init__.py").read_text(encoding="utf-8"))

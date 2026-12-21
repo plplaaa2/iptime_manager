@@ -4,6 +4,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from .const import (
     DOMAIN,
+    CONF_NAME,
+    LEGACY_PRESENCE_NAME,
+    PRESENCE_NAME,
     CONF_URL,
     CONF_ID,
     CONF_PASSWORD,
@@ -39,6 +42,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
 
     if is_presence_list_entry(entry.data):
+        # Summary: Migrate only default labels before installing the reload listener.
+        # Related files: const.py, config_flow.py, device_tracker.py.
+        changes = {}
+        if entry.title == LEGACY_PRESENCE_NAME:
+            changes["title"] = PRESENCE_NAME
+        if entry.data.get(CONF_NAME) == LEGACY_PRESENCE_NAME:
+            changes["data"] = {**entry.data, CONF_NAME: PRESENCE_NAME}
+        if changes:
+            hass.config_entries.async_update_entry(entry, **changes)
         coordinator = IPTimePresenceListCoordinator(hass, entry)
         await coordinator.async_config_entry_first_refresh()
         hass.data[DOMAIN][entry.entry_id] = coordinator
