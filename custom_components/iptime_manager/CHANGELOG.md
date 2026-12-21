@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.6] - 2026-12-21
+
+### Added
+
+- Administrators can use `iptime_manager.add_camera_port_forward` to add ONVIF (TCP) and RTSP (TCP+UDP) rules together. The action checks both mappings before writing and reuses matching active rules. If the second write fails, the first rule stays in place.
+- Existing device trackers now show `agent_mac`, `up_bytes` and `down_bytes` when EasyMesh reports them.
+
+### Changed
+
+- Renamed the default Home Presence device and configuration entry to Device Presence. Existing identifiers, individual tracker names and custom titles are preserved.
+- Wi-Fi switches now display readable labels for four Wi-Fi 7 and Enhanced Open security modes.
+
+### Validation
+
+- All 86 offline tests passed. Live verification of camera rule creation, connected Agent reporting and the Home Assistant name migration is pending. ([PR #25](https://github.com/plplaaa2/iptime_manager/pull/25))
+
 ## [1.1.5] - 2026-12-18
 
 ### Added
